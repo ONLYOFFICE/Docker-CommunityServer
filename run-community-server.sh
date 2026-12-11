@@ -177,13 +177,21 @@ MYSQL_SERVER_USER=${MYSQL_SERVER_USER:-"root"}
 MYSQL_SERVER_PASS=${MYSQL_SERVER_PASS:-${MYSQL_SERVER_ROOT_PASSWORD}}
 MYSQL_SERVER_EXTERNAL=${MYSQL_SERVER_EXTERNAL:-false};
 
+mysql_escape() {
+  # Escapes only '"' for a double-quoted value in a MySQL option file or SQL literal; '\' sequences unescape as in the SQL that creates the users
+  printf '%s' "$1" | sed 's/"/\\"/g'
+}
+
 mysql_config() {
+  # Quoted so that '#' is not read as a comment
+  local password_escaped
+  password_escaped="$(mysql_escape "$5")"
   cat << EOF > $1
 [client]
 host=$2
 port=$3
 user=$4
-password=$5
+password="${password_escaped}"
 EOF
 }
 
@@ -191,8 +199,8 @@ MYSQL_CLIENT_CONFIG="/etc/mysql/conf.d/client.cnf"
 MYSQL_ROOT_CONFIG="/etc/mysql/conf.d/root.cnf"
 MYSQL_MAIL_CONFIG="/etc/mysql/conf.d/mail.cnf"
 
-mysql_config ${MYSQL_CLIENT_CONFIG} ${MYSQL_SERVER_HOST} ${MYSQL_SERVER_PORT} ${MYSQL_SERVER_USER} ${MYSQL_SERVER_PASS}
-mysql_config ${MYSQL_ROOT_CONFIG} ${MYSQL_SERVER_HOST} ${MYSQL_SERVER_PORT} root ${MYSQL_SERVER_ROOT_PASSWORD}
+mysql_config "${MYSQL_CLIENT_CONFIG}" "${MYSQL_SERVER_HOST}" "${MYSQL_SERVER_PORT}" "${MYSQL_SERVER_USER}" "${MYSQL_SERVER_PASS}"
+mysql_config "${MYSQL_ROOT_CONFIG}" "${MYSQL_SERVER_HOST}" "${MYSQL_SERVER_PORT}" root "${MYSQL_SERVER_ROOT_PASSWORD}"
 
 set -x
 
@@ -426,8 +434,8 @@ if [ ${MYSQL_SERVER_PORT_3306_TCP} ]; then
 	MYSQL_SERVER_USER=${MYSQL_SERVER_ENV_MYSQL_USER:-${MYSQL_SERVER_USER}};
 	MYSQL_SERVER_PASS=${MYSQL_SERVER_ENV_MYSQL_PASSWORD:-${MYSQL_SERVER_ENV_MYSQL_ROOT_PASSWORD:-${MYSQL_SERVER_PASS}}};
 
-	mysql_config ${MYSQL_CLIENT_CONFIG} ${MYSQL_SERVER_HOST} ${MYSQL_SERVER_PORT} ${MYSQL_SERVER_USER} ${MYSQL_SERVER_PASS}
-	mysql_config ${MYSQL_ROOT_CONFIG} ${MYSQL_SERVER_HOST} ${MYSQL_SERVER_PORT} root ${MYSQL_SERVER_ROOT_PASSWORD}
+	mysql_config "${MYSQL_CLIENT_CONFIG}" "${MYSQL_SERVER_HOST}" "${MYSQL_SERVER_PORT}" "${MYSQL_SERVER_USER}" "${MYSQL_SERVER_PASS}"
+	mysql_config "${MYSQL_ROOT_CONFIG}" "${MYSQL_SERVER_HOST}" "${MYSQL_SERVER_PORT}" root "${MYSQL_SERVER_ROOT_PASSWORD}"
 
 	set -x
 
@@ -455,7 +463,7 @@ MAIL_SERVER_DB_NAME=${MAIL_SERVER_DB_NAME:-"onlyoffice_mailserver"};
 MAIL_SERVER_DB_USER=${MAIL_SERVER_DB_USER:-"mail_admin"};
 MAIL_SERVER_DB_PASS=${MAIL_SERVER_DB_PASS:-"Isadmin123"};
 
-mysql_config ${MYSQL_MAIL_CONFIG} ${MAIL_SERVER_DB_HOST} ${MAIL_SERVER_DB_PORT} ${MAIL_SERVER_DB_USER} ${MAIL_SERVER_DB_PASS}
+mysql_config "${MYSQL_MAIL_CONFIG}" "${MAIL_SERVER_DB_HOST}" "${MAIL_SERVER_DB_PORT}" "${MAIL_SERVER_DB_USER}" "${MAIL_SERVER_DB_PASS}"
 
 set -x
 
@@ -619,9 +627,14 @@ if [ "${MYSQL_SERVER_EXTERNAL}" == "false" ]; then
         systemctl enable mysql.service
 	service mysql start
 
+	set +x
+	# Escaped for the SQL double-quoted literals below, so the stored passwords match the option files
+	MYSQL_SERVER_ROOT_PASSWORD_SQL="$(mysql_escape "${MYSQL_SERVER_ROOT_PASSWORD}")"
+	MYSQL_SERVER_PASS_SQL="$(mysql_escape "${MYSQL_SERVER_PASS}")"
+
 	if [ -n "$MYSQL_SERVER_ROOT_PASSWORD" ] && mysqladmin --defaults-extra-file="$MYSQL_ROOT_CONFIG" ping | grep -q "mysqld is alive" ; then
 mysql --defaults-extra-file="$MYSQL_ROOT_CONFIG" <<EOF
-ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY "$MYSQL_SERVER_ROOT_PASSWORD";
+ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY "$MYSQL_SERVER_ROOT_PASSWORD_SQL";
 DELETE FROM mysql.user WHERE User='root' AND Host NOT IN ('localhost', '127.0.0.1', '::1');
 DELETE FROM mysql.user WHERE User='';
 DELETE FROM mysql.db WHERE Db='test' OR Db='test_%';
@@ -632,7 +645,7 @@ EOF
 
 		if [ "$MYSQL_SERVER_USER" != "root" ]; then
 mysql --defaults-extra-file="$MYSQL_ROOT_CONFIG" <<EOF
-CREATE USER IF NOT EXISTS "$MYSQL_SERVER_USER"@"localhost" IDENTIFIED WITH mysql_native_password BY "$MYSQL_SERVER_PASS";
+CREATE USER IF NOT EXISTS "$MYSQL_SERVER_USER"@"localhost" IDENTIFIED WITH mysql_native_password BY "$MYSQL_SERVER_PASS_SQL";
 GRANT ALL PRIVILEGES ON *.* TO "$MYSQL_SERVER_USER"@'localhost';
 FLUSH PRIVILEGES;
 EOF
