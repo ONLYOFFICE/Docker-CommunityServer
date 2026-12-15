@@ -283,6 +283,35 @@ check_partnerdata(){
 	fi
 }
 
+base64url(){
+	base64 -w0 | tr '+/' '-_' | tr -d '='
+}
+
+# Prints the Document Server package type (0 = Community) from the license command, or from info.json on :8000 for older images.
+get_document_server_package_type(){
+	local base_url="http://${DOCKER_DOCUMENT_SERVER_CONTAINER_NAME}" body package_type="" header payload signature xtrace_state=$-
+	# Keep the HMAC computation and the signed token out of the container log.
+	{ set +x; } 2>/dev/null
+
+	local bodies=()
+	if [ "${DOCUMENT_SERVER_JWT_ENABLED}" == "true" ] && [ -n "${DOCUMENT_SERVER_JWT_SECRET}" ]; then
+		header=$(printf '%s' '{"alg":"HS256","typ":"JWT"}' | base64url)
+		payload=$(printf '%s' '{"c":"license"}' | base64url)
+		signature=$(printf '%s' "${header}.${payload}" | openssl dgst -sha256 -hmac "${DOCUMENT_SERVER_JWT_SECRET}" -binary | base64url)
+		bodies+=("{\"c\":\"license\",\"token\":\"${header}.${payload}.${signature}\"}")
+	fi
+	# The unsigned request covers a Document Server that has JWT disabled while this container still has a secret.
+	bodies+=('{"c":"license"}')
+
+	for body in "${bodies[@]}"; do
+		package_type=$(curl -skL --post301 --post302 --max-time 10 -H "Content-Type: application/json" -d "${body}" "${base_url}/coauthoring/CommandService.ashx" | jq -r 'select(.error == 0) | .server.packageType // empty' 2>/dev/null)
+		[ -n "${package_type}" ] && break
+	done
+	[ -n "${package_type}" ] || package_type=$(curl -s --max-time 5 "${base_url}:8000/info/info.json" | jq -r '.licenseInfo.packageType // empty' 2>/dev/null)
+	[[ "${xtrace_state}" == *x* ]] && set -x
+	echo "${package_type}"
+}
+
 
 log_debug () {
   echo "onlyoffice: [Debug] $1"
@@ -408,13 +437,27 @@ if [ "${DOCUMENT_SERVER_ENABLED}" == "true" ] && [ $DOCKER_APP_SUBNET ] && [ -z 
 fi
 
 if [ "${DOCKER_ENABLED}" == "true" ] && [ "${DOCUMENT_SERVER_HOST}" == "${DOCKER_DOCUMENT_SERVER_CONTAINER_NAME}" ]; then
-        while ! bash ${SYSCONF_TOOLS_DIR}/wait-for-it.sh $DOCKER_DOCUMENT_SERVER_CONTAINER_NAME:8000 --quiet -s -- echo "Document Server is up"; do
-                sleep 1
-        done
+	# Document Server 10.0.5+ keeps docservice (:8000) on loopback, so wait through nginx until it is healthy, or has answered unhealthy for the timeout.
+	DOCUMENT_SERVER_HEALTH_TIMEOUT=${DOCUMENT_SERVER_HEALTH_TIMEOUT:-300}
+	DOCUMENT_SERVER_WAIT_XTRACE=$-
+	DOCUMENT_SERVER_WAIT_START=$SECONDS
+	{ set +x; } 2>/dev/null
+	while true; do
+		DOCUMENT_SERVER_HEALTH=$(curl -skL --max-time 5 http://$DOCKER_DOCUMENT_SERVER_CONTAINER_NAME/healthcheck)
+		[ "$DOCUMENT_SERVER_HEALTH" == "true" ] && break
+		[ "$DOCUMENT_SERVER_HEALTH" == "false" ] && [ $((SECONDS - DOCUMENT_SERVER_WAIT_START)) -ge "$DOCUMENT_SERVER_HEALTH_TIMEOUT" ] && break
+		sleep 1
+	done
+	[[ "$DOCUMENT_SERVER_WAIT_XTRACE" == *x* ]] && set -x
+	if [ "$DOCUMENT_SERVER_HEALTH" == "true" ]; then
+		echo "Document Server is up"
+	else
+		echo "WARNING: Document Server answers its healthcheck with false after ${DOCUMENT_SERVER_HEALTH_TIMEOUT}s, continuing"
+	fi
 
-	DOCKER_DOCUMENT_SERVER_PACKAGE_TYPE=$(curl -s http://$DOCKER_DOCUMENT_SERVER_CONTAINER_NAME:8000/info/info.json | jq '.licenseInfo.packageType');
+	DOCKER_DOCUMENT_SERVER_PACKAGE_TYPE=$(get_document_server_package_type);
 
-	if [ -n "$DOCKER_DOCUMENT_SERVER_PACKAGE_TYPE" ] && [ "$DOCKER_DOCUMENT_SERVER_PACKAGE_TYPE" -gt 0 ]; then
+	if [[ "$DOCKER_DOCUMENT_SERVER_PACKAGE_TYPE" =~ ^[0-9]+$ ]] && [ "$DOCKER_DOCUMENT_SERVER_PACKAGE_TYPE" -gt 0 ]; then
 		  WORKSPACE_ENTERPRISE="true";
 	fi
 fi
