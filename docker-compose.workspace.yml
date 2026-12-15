@@ -104,6 +104,7 @@ services:
     stdin_open: true
     tty: true
     restart: always
+    stop_grace_period: 60s
     environment:
      - JWT_ENABLED=true
      - JWT_SECRET=jwt_secret

@@ -361,7 +361,7 @@ JWT_SECRET=$(cat /dev/urandom | tr -dc A-Za-z0-9 | head -c 32);
 **STEP 4**: Install ONLYOFFICE Document Server.
 
 ```bash
-sudo docker run --net onlyoffice -i -t -d --restart=always --name onlyoffice-document-server \
+sudo docker run --net onlyoffice -i -t -d --restart=always --stop-timeout 60 --name onlyoffice-document-server \
  -e JWT_ENABLED=true \
  -e JWT_SECRET=${JWT_SECRET} \
  -e JWT_HEADER=AuthorizationJwt \
