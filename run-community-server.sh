@@ -72,9 +72,11 @@ if [ ! -s "${APP_PRIVATE_DATA_DIR}/machinekey" ]; then
    mkdir -p ${APP_PRIVATE_DATA_DIR};
 
    APP_CORE_MACHINEKEY=${ONLYOFFICE_CORE_MACHINEKEY:-${APP_CORE_MACHINEKEY:-$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 32)}};
-   # an empty file left by an interrupted write is replaced; noclobber: if Control Panel has just written the shared file, its key wins
+   # written to a temporary file and hard-linked into place: the shared file never appears half-written, and a key Control Panel linked first wins
    [ -e "${APP_PRIVATE_DATA_DIR}/machinekey" ] && [ ! -s "${APP_PRIVATE_DATA_DIR}/machinekey" ] && rm -f "${APP_PRIVATE_DATA_DIR}/machinekey"
-   ( set -C; echo "${APP_CORE_MACHINEKEY}" > ${APP_PRIVATE_DATA_DIR}/machinekey ) 2>/dev/null
+   MACHINEKEY_TMP=$(mktemp "${APP_PRIVATE_DATA_DIR}/.machinekey.XXXXXX")
+   echo "${APP_CORE_MACHINEKEY}" > "${MACHINEKEY_TMP}" && { ln "${MACHINEKEY_TMP}" "${APP_PRIVATE_DATA_DIR}/machinekey" 2>/dev/null || [ -s "${APP_PRIVATE_DATA_DIR}/machinekey" ] || mv -f "${MACHINEKEY_TMP}" "${APP_PRIVATE_DATA_DIR}/machinekey"; }
+   rm -f "${MACHINEKEY_TMP}"
 fi
 APP_CORE_MACHINEKEY=$(head -n 1 ${APP_PRIVATE_DATA_DIR}/machinekey)
 [ -n "${APP_CORE_MACHINEKEY}" ] || { echo "Empty machine key in ${APP_PRIVATE_DATA_DIR}/machinekey"; exit 1; }
