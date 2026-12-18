@@ -68,11 +68,12 @@ CreateAuthToken() {
 
 set +x
 # the key saved on the data volume survives updates, a new installation gets a random one instead of the one baked into the image
-if [ ! -e "${APP_PRIVATE_DATA_DIR}/machinekey" ]; then
+if [ ! -s "${APP_PRIVATE_DATA_DIR}/machinekey" ]; then
    mkdir -p ${APP_PRIVATE_DATA_DIR};
 
    APP_CORE_MACHINEKEY=${ONLYOFFICE_CORE_MACHINEKEY:-${APP_CORE_MACHINEKEY:-$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 32)}};
-   # noclobber: if Control Panel has just written the shared file, its key wins
+   # an empty file left by an interrupted write is replaced; noclobber: if Control Panel has just written the shared file, its key wins
+   [ -e "${APP_PRIVATE_DATA_DIR}/machinekey" ] && [ ! -s "${APP_PRIVATE_DATA_DIR}/machinekey" ] && rm -f "${APP_PRIVATE_DATA_DIR}/machinekey"
    ( set -C; echo "${APP_CORE_MACHINEKEY}" > ${APP_PRIVATE_DATA_DIR}/machinekey ) 2>/dev/null
 fi
 APP_CORE_MACHINEKEY=$(head -n 1 ${APP_PRIVATE_DATA_DIR}/machinekey)
