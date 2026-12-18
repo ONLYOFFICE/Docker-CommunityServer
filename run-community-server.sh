@@ -109,7 +109,7 @@ fi
 
 
 chmod -R 444 ${APP_PRIVATE_DATA_DIR}
-find ${APP_PRIVATE_DATA_DIR} -maxdepth 1 -type f \( -name ssosecret -o -name web.machinekey.config \) -exec chmod 400 {} \;
+find ${APP_PRIVATE_DATA_DIR} -maxdepth 1 -type f \( -name machinekey -o -name ssosecret -o -name web.machinekey.config \) -exec chmod 400 {} \;
 
 if cat /proc/1/cgroup | grep -qE "docker|lxc|kubepods|libpod"; then
         DOCKER_ENABLED=true;
