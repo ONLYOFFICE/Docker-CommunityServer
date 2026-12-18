@@ -96,8 +96,8 @@ RUN apt-get -y update && \
                         jq \
                         apt-transport-https \
                         elasticsearch=${ELASTICSEARCH_VERSION} && \
-    # the JDK 17.0.1 bundled with Elasticsearch fails to detect cgroup v2 on Linux 7.0 hosts (Ubuntu 26.04) and crashes
-    echo 'export JDK_JAVA_OPTIONS="-XX:-UseContainerSupport"' >> /etc/default/elasticsearch && \
+    # the JDK 17.0.1 bundled with Elasticsearch crashes on kernels without the cgroup v1 memory controller (Ubuntu 26.04), checked on every start
+    echo 'grep -qw memory /proc/cgroups || export JDK_JAVA_OPTIONS="-XX:-UseContainerSupport"' >> /etc/default/elasticsearch && \
     mkdir -p ${ELK_INDEX_DIR}/v${ELASTICSEARCH_VERSION} && \
     mkdir -p ${ELK_LOG_DIR} && \
     chmod -R u=rwx /var/www/${PACKAGE_SYSNAME} && \
