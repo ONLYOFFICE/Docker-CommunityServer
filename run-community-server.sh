@@ -76,6 +76,7 @@ if [ ! -e "${APP_PRIVATE_DATA_DIR}/machinekey" ]; then
    ( set -C; echo "${APP_CORE_MACHINEKEY}" > ${APP_PRIVATE_DATA_DIR}/machinekey ) 2>/dev/null
 fi
 APP_CORE_MACHINEKEY=$(head -n 1 ${APP_PRIVATE_DATA_DIR}/machinekey)
+[ -n "${APP_CORE_MACHINEKEY}" ] || { echo "Empty machine key in ${APP_PRIVATE_DATA_DIR}/machinekey"; exit 1; }
 
 if [ ! -s "${APP_PRIVATE_DATA_DIR}/ssosecret" ]; then
    mkdir -p ${APP_PRIVATE_DATA_DIR};
