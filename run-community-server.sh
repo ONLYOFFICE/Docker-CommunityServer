@@ -37,7 +37,6 @@ CPU_PROCESSOR_COUNT=${CPU_PROCESSOR_COUNT:-$(cat /proc/cpuinfo | grep -i process
 [ $(ulimit -n) -gt 1048576 ] && NGINX_WORKER_CONNECTIONS=${NGINX_WORKER_CONNECTIONS:-1048576} || NGINX_WORKER_CONNECTIONS=${NGINX_WORKER_CONNECTIONS:-$(ulimit -n)}
 NGINX_WORKER_PROCESSES=${NGINX_WORKER_PROCESSES:-1}
 SERVICE_SSO_AUTH_HOST_ADDR=${SERVICE_SSO_AUTH_HOST_ADDR:-${CONTROL_PANEL_PORT_80_TCP_ADDR}};
-DEFAULT_APP_CORE_MACHINEKEY="$(sudo sed -n '/"core.machinekey"/s!.*value\s*=\s*"\([^"]*\)".*!\1!p' ${APP_ROOT_DIR}/web.appsettings.config)";
 IS_UPDATE="false"
 WORKSPACE_ENTERPRISE=${WORKSPACE_ENTERPRISE:-false};
 
@@ -67,16 +66,17 @@ CreateAuthToken() {
         exit 1;
 }
 
+set +x
+# the key saved on the data volume survives updates, a new installation gets a random one instead of the one baked into the image
 if [ ! -e "${APP_PRIVATE_DATA_DIR}/machinekey" ]; then
    mkdir -p ${APP_PRIVATE_DATA_DIR};
 
-   APP_CORE_MACHINEKEY=${ONLYOFFICE_CORE_MACHINEKEY:-${APP_CORE_MACHINEKEY:-${DEFAULT_APP_CORE_MACHINEKEY}}};
-   echo "${APP_CORE_MACHINEKEY}" > ${APP_PRIVATE_DATA_DIR}/machinekey
-else
-   APP_CORE_MACHINEKEY=$(head -n 1 ${APP_PRIVATE_DATA_DIR}/machinekey)
+   APP_CORE_MACHINEKEY=${ONLYOFFICE_CORE_MACHINEKEY:-${APP_CORE_MACHINEKEY:-$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 32)}};
+   # noclobber: if Control Panel has just written the shared file, its key wins
+   ( set -C; echo "${APP_CORE_MACHINEKEY}" > ${APP_PRIVATE_DATA_DIR}/machinekey ) 2>/dev/null
 fi
+APP_CORE_MACHINEKEY=$(head -n 1 ${APP_PRIVATE_DATA_DIR}/machinekey)
 
-set +x
 if [ ! -s "${APP_PRIVATE_DATA_DIR}/ssosecret" ]; then
    mkdir -p ${APP_PRIVATE_DATA_DIR};
 
@@ -90,10 +90,10 @@ if [ ! -s "${APP_PRIVATE_DATA_DIR}/ssosecret" ]; then
 else
    APP_CORE_SSO_SECRET=$(head -n 1 ${APP_PRIVATE_DATA_DIR}/ssosecret)
 fi
-set -x
 
 RELEASE_DATE="$(sudo sed -n '/"version.number"/s!.*value\s*=\s*"\([^"]*\)".*!\1!p' ${APP_ROOT_DIR}/web.appsettings.config)";
 RELEASE_DATE_SIGN="$(CreateAuthToken "${RELEASE_DATE}" "${APP_CORE_MACHINEKEY}" )";
+set -x
 
 sed -i '/version.release-date.sign/s!value="[^"]*"!value=\"'"$RELEASE_DATE_SIGN"'\"!g' ${APP_ROOT_DIR}/web.appsettings.config
 
@@ -1026,6 +1026,7 @@ do
                 sed '/web.warmup.count/s/value=\"\S*\"/value=\"'${APP_MONOSERVE_COUNT}'\"/g' -i  ${APP_ROOT_DIR}/web.appsettings.config
                 sed '/web.warmup.domain/s/value=\"\S*\"/value=\"localhost\/warmup\"/g' -i  ${APP_ROOT_DIR}/web.appsettings.config
 
+				{ set +x; } 2>/dev/null
 				sed "s^\(machine_key\)\s*=.*^\1 = ${APP_CORE_MACHINEKEY//^/\\^}^g" -i ${APP_SERVICES_DIR}/TeamLabSvc/radicale.config
 
                 binDirs=("$APP_APISYSTEM_DIR" "$APP_SERVICES_DIR" "$APP_ROOT_DIR" "$APP_CONFIG_DIR")
@@ -1033,6 +1034,7 @@ do
                     find "${binDirs[$i]}" -type f -name "*.[cC]onfig" -exec sed -i "/core.\machinekey/s_\(value\s*=\s*\"\)[^\"]*\"_\1${APP_CORE_MACHINEKEY//_/\\_}\"_" {} \;
                     find "${binDirs[$i]}" -type f -name "*.json" -exec sed -i "s_\(\"core.machinekey\":\|\"machinekey\":\).*,_\1 \"${APP_CORE_MACHINEKEY//_/\\_}\",_" {} \;
                 done
+                set -x
 
                 continue;
         fi
