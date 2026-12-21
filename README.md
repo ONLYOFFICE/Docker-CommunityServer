@@ -481,6 +481,14 @@ The instructions for running ONLYOFFICE Workspace Enterprise Edition are used as
 * [docker-compose.workspace.yml](https://github.com/ONLYOFFICE/Docker-CommunityServer/blob/master/docker-compose.workspace.yml) for ONLYOFFICE Workspace Community Edition 
 * [docker-compose.workspace_enterprise.yml](https://github.com/ONLYOFFICE/Docker-CommunityServer/blob/master/docker-compose.workspace_enterprise.yml) for ONLYOFFICE Workspace Enterprise Edition
 
+On the first start, Community Server and Control Panel generate a random `core.machinekey` and save it in the `community_data` volume (`.private/machinekey`), so later starts and upgrades keep it. To use your own key on a new installation, set it before the first start:
+
+```bash
+export ONLYOFFICE_CORE_MACHINEKEY="your-own-key"
+```
+
+**Note**: Installations deployed with these files before the random key was introduced use the key `core_secret`, unless it was changed in the file. It is stored in the `community_data` volume, so upgrading keeps it. If that volume is lost but the database is kept, set `ONLYOFFICE_CORE_MACHINEKEY=core_secret` before starting the containers again, otherwise the data encrypted with the old key cannot be read.
+
 ## Upgrading ONLYOFFICE Community Server
 
 To upgrade to a newer release, please follow these easy steps:

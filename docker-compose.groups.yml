@@ -23,7 +23,7 @@ services:
      - onlyoffice-mysql-server
      - onlyoffice-elasticsearch
     environment:
-     - ONLYOFFICE_CORE_MACHINEKEY=core_secret
+     - ONLYOFFICE_CORE_MACHINEKEY=${ONLYOFFICE_CORE_MACHINEKEY:-}
      - CONTROL_PANEL_PORT_80_TCP=80
      - CONTROL_PANEL_PORT_80_TCP_ADDR=onlyoffice-control-panel
      - MYSQL_SERVER_ROOT_PASSWORD=my-secret-pw
@@ -89,13 +89,14 @@ services:
      - onlyoffice-community-server
     image: onlyoffice/controlpanel:latest
     environment:
-     - ONLYOFFICE_CORE_MACHINEKEY=core_secret
+     - ONLYOFFICE_CORE_MACHINEKEY=${ONLYOFFICE_CORE_MACHINEKEY:-}
     expose:
       - '80'
       - '443'
     restart: always
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - community_data:/app/onlyoffice/CommunityServer/data
       - controlpanel_data:/var/www/onlyoffice/Data
       - controlpanel_log:/var/log/onlyoffice
     networks:
