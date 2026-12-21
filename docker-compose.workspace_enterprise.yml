@@ -80,7 +80,8 @@ services:
     environment:
       - discovery.type=single-node
       - bootstrap.memory_lock=true
-      - "ES_JAVA_OPTS=-Xms1g -Xmx1g -Dlog4j2.formatMsgNoLookups=true"
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g -Dlog4j2.formatMsgNoLookups=true -XX:-UseContainerSupport"
+      - JDK_JAVA_OPTIONS=-XX:-UseContainerSupport
       - "indices.fielddata.cache.size=30%"
       - "indices.memory.index_buffer_size=30%" 
       - "ingest.geoip.downloader.enabled=false"
