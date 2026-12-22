@@ -66,6 +66,18 @@ CreateAuthToken() {
         exit 1;
 }
 
+if cat /proc/1/cgroup | grep -qE "docker|lxc|kubepods|libpod"; then
+        DOCKER_ENABLED=true;
+else
+	DOCKER_ENABLED=false;
+fi
+
+# Without the host cgroup namespace and file system systemd exits silently; stop before the secrets and release_date are written to the data volume
+if [ -f /.dockerenv ] && { [ "${DOCKER_ENABLED}" != "true" ] || ! stat -fc %T /sys/fs/cgroup | grep -qxE "cgroup2fs|tmpfs"; }; then
+	echo "ERROR: systemd cannot start in this container. Recreate it with: docker run --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw ..."
+	exit 1
+fi
+
 set +x
 # the key saved on the data volume survives updates, a new installation gets a random one instead of the one baked into the image
 if [ ! -s "${APP_PRIVATE_DATA_DIR}/machinekey" ]; then
@@ -112,12 +124,6 @@ fi
 
 chmod -R 444 ${APP_PRIVATE_DATA_DIR}
 find ${APP_PRIVATE_DATA_DIR} -maxdepth 1 -type f \( -name machinekey -o -name ssosecret -o -name web.machinekey.config \) -exec chmod 400 {} \;
-
-if cat /proc/1/cgroup | grep -qE "docker|lxc|kubepods|libpod"; then
-        DOCKER_ENABLED=true;
-else
-	DOCKER_ENABLED=false;
-fi
 
 if [ ! -d "$NGINX_CONF_DIR" ]; then
    mkdir -p $NGINX_CONF_DIR;

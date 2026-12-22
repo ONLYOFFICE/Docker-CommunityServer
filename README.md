@@ -186,7 +186,7 @@ All the data are stored in the specially-designated directories, **data volumes*
 
 To get access to your data from outside the container, you need to mount the volumes. It can be done by specifying the '-v' option in the docker run command.
 
-    sudo docker run -i -t -d -p 80:80 --cgroupns=host \
+    sudo docker run -i -t -d --privileged -p 80:80 --cgroupns=host \
         -v /app/onlyoffice/CommunityServer/logs:/var/log/onlyoffice \
         -v /app/onlyoffice/CommunityServer/data:/var/www/onlyoffice/Data \
 		-v /app/onlyoffice/CommunityServer/letsencrypt:/etc/letsencrypt \
@@ -237,9 +237,10 @@ Additional ports to be exposed for the mail client correct work:
 
 ### Running ONLYOFFICE Community Server using HTTPS
 
-    sudo docker run -i -t -d -p 80:80  -p 443:443 \
+    sudo docker run -i -t -d --privileged -p 80:80 -p 443:443 --cgroupns=host \
         -v /app/onlyoffice/CommunityServer/logs:/var/log/onlyoffice \
-        -v /app/onlyoffice/CommunityServer/data:/var/www/onlyoffice/Data onlyoffice/communityserver
+        -v /app/onlyoffice/CommunityServer/data:/var/www/onlyoffice/Data \
+        -v /sys/fs/cgroup:/sys/fs/cgroup:rw onlyoffice/communityserver
 
 
 Access to the onlyoffice application can be secured using SSL so as to prevent unauthorized access. While a CA certified SSL certificate allows for verification of trust via the CA, a self signed certificates can also provide an equal level of trust verification as long as each client takes some additional steps to verify the identity of your website. Below the instructions on achieving this are provided.
