@@ -663,8 +663,18 @@ change_connections(){
 }
 
 if [ "${MYSQL_SERVER_EXTERNAL}" == "false" ]; then
-	if [ ! -f /var/lib/mysql/ibdata1 ]; then
-		mysql_install_db || true
+	# A host directory mounted over the bundled data directory starts empty and owned by root; the marker survives an interrupted initialization
+	MYSQL_INIT_MARKER="/var/lib/mysql/.initializing"
+	if [ -e "${MYSQL_INIT_MARKER}" ] || [ -z "$(ls -A --ignore=lost+found /var/lib/mysql)" ]; then
+		chown mysql:mysql /var/lib/mysql
+		touch "${MYSQL_INIT_MARKER}"
+		find /var/lib/mysql -mindepth 1 -maxdepth 1 ! -name .initializing ! -name lost+found -exec rm -rf {} +
+		if ! mysqld --initialize-insecure --user=mysql; then
+			tail -n 20 /var/log/mysql/error.log
+			echo "ERROR: MySQL could not initialize /var/lib/mysql"
+			exit 1
+		fi
+		rm -f "${MYSQL_INIT_MARKER}"
 	fi
 
 	if [ ${LOG_DEBUG} ]; then
@@ -701,7 +711,9 @@ EOF
 	fi
 
 	DEBIAN_SYS_MAINT_PASS=$(grep "password" /etc/mysql/debian.cnf | head -1 | sed 's/password\s*=\s*//' | tr -d '[[:space:]]');
-	mysql_scalar_exec "GRANT ALL PRIVILEGES ON *.* TO 'debian-sys-maint'@'localhost';"
+	mysql_scalar_exec "CREATE USER IF NOT EXISTS 'debian-sys-maint'@'localhost' IDENTIFIED BY '${DEBIAN_SYS_MAINT_PASS}';" "opt_ignore_db_name"
+	mysql_scalar_exec "ALTER USER 'debian-sys-maint'@'localhost' IDENTIFIED BY '${DEBIAN_SYS_MAINT_PASS}';" "opt_ignore_db_name"
+	mysql_scalar_exec "GRANT ALL PRIVILEGES ON *.* TO 'debian-sys-maint'@'localhost';" "opt_ignore_db_name"
 	set -x
 else
 	mysqladmin shutdown
