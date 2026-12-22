@@ -695,6 +695,11 @@ if [ "${MYSQL_SERVER_EXTERNAL}" == "false" ]; then
 	MYSQL_SERVER_ROOT_PASSWORD_SQL="$(mysql_escape "${MYSQL_SERVER_ROOT_PASSWORD}")"
 	MYSQL_SERVER_PASS_SQL="$(mysql_escape "${MYSQL_SERVER_PASS}")"
 
+	# Root of a new database has no password yet, so the option files with the new one cannot log in
+	if [ -n "$MYSQL_SERVER_ROOT_PASSWORD" ] && mysql --no-defaults -u root -e "SELECT 1" > /dev/null 2>&1; then
+		mysql --no-defaults -u root <<< "ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY \"$MYSQL_SERVER_ROOT_PASSWORD_SQL\";"
+	fi
+
 	if [ -n "$MYSQL_SERVER_ROOT_PASSWORD" ] && mysqladmin --defaults-extra-file="$MYSQL_ROOT_CONFIG" ping | grep -q "mysqld is alive" ; then
 mysql --defaults-extra-file="$MYSQL_ROOT_CONFIG" <<EOF
 ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY "$MYSQL_SERVER_ROOT_PASSWORD_SQL";
@@ -717,9 +722,11 @@ EOF
 	fi
 
 	DEBIAN_SYS_MAINT_PASS=$(grep "password" /etc/mysql/debian.cnf | head -1 | sed 's/password\s*=\s*//' | tr -d '[[:space:]]');
-	mysql_scalar_exec "CREATE USER IF NOT EXISTS 'debian-sys-maint'@'localhost' IDENTIFIED BY '${DEBIAN_SYS_MAINT_PASS}';" "opt_ignore_db_name"
-	mysql_scalar_exec "ALTER USER 'debian-sys-maint'@'localhost' IDENTIFIED BY '${DEBIAN_SYS_MAINT_PASS}';" "opt_ignore_db_name"
-	mysql_scalar_exec "GRANT ALL PRIVILEGES ON *.* TO 'debian-sys-maint'@'localhost';" "opt_ignore_db_name"
+mysql --defaults-extra-file="$MYSQL_ROOT_CONFIG" <<EOF
+CREATE USER IF NOT EXISTS 'debian-sys-maint'@'localhost' IDENTIFIED BY '${DEBIAN_SYS_MAINT_PASS}';
+ALTER USER 'debian-sys-maint'@'localhost' IDENTIFIED BY '${DEBIAN_SYS_MAINT_PASS}';
+GRANT ALL PRIVILEGES ON *.* TO 'debian-sys-maint'@'localhost';
+EOF
 	set -x
 else
 	mysqladmin shutdown
