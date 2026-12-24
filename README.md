@@ -162,7 +162,7 @@ sudo docker run --net onlyoffice -i -t -d --restart=always --name onlyoffice-mys
 
 Use this command to install **ONLYOFFICE Community Server**:
 ```
-sudo docker run --net onlyoffice -i -t -d --privileged --restart=always --name onlyoffice-community-server -p 80:80 -p 443:443 -p 5222:5222 --cgroupns=host \
+sudo docker run --net onlyoffice -i -t -d --privileged --restart=always --name onlyoffice-community-server -p 80:80 -p 443:443 -p 5222:5222 --cgroupns=host --stop-timeout 60 \
  -e MYSQL_SERVER_ROOT_PASSWORD=my-secret-pw \
  -e MYSQL_SERVER_DB_NAME=onlyoffice \
  -e MYSQL_SERVER_HOST=onlyoffice-mysql-server \
@@ -186,7 +186,7 @@ All the data are stored in the specially-designated directories, **data volumes*
 
 To get access to your data from outside the container, you need to mount the volumes. It can be done by specifying the '-v' option in the docker run command.
 
-    sudo docker run -i -t -d --privileged -p 80:80 --cgroupns=host \
+    sudo docker run -i -t -d --privileged -p 80:80 --cgroupns=host --stop-timeout 60 \
         -v /app/onlyoffice/CommunityServer/logs:/var/log/onlyoffice \
         -v /app/onlyoffice/CommunityServer/data:/var/www/onlyoffice/Data \
 		-v /app/onlyoffice/CommunityServer/letsencrypt:/etc/letsencrypt \
@@ -198,7 +198,7 @@ Storing the data on the host machine allows you to easily update ONLYOFFICE once
 
 To change the port, use the -p command. E.g.: to make your portal accessible via port 8080 execute the following command:
 
-    sudo docker run -i -t -d --privileged -p 8080:80 --cgroupns=host \
+    sudo docker run -i -t -d --privileged -p 8080:80 --cgroupns=host --stop-timeout 60 \
     -v /app/onlyoffice/CommunityServer/logs:/var/log/onlyoffice \
     -v /app/onlyoffice/CommunityServer/data:/var/www/onlyoffice/Data \
  	-v /app/onlyoffice/CommunityServer/letsencrypt:/etc/letsencrypt \
@@ -214,7 +214,7 @@ The container ports to be exposed for **incoming connections** are the folloing:
 
 You can expose ports by specifying the '-p' option in the docker run command.
 
-    sudo docker run -i -t -d --privileged -p 80:80 -p 443:443 -p 5222:5222 --cgroupns=host \
+    sudo docker run -i -t -d --privileged -p 80:80 -p 443:443 -p 5222:5222 --cgroupns=host --stop-timeout 60 \
     -v /app/onlyoffice/CommunityServer/logs:/var/log/onlyoffice \
     -v /app/onlyoffice/CommunityServer/data:/var/www/onlyoffice/Data \
  	-v /app/onlyoffice/CommunityServer/letsencrypt:/etc/letsencrypt \
@@ -237,7 +237,7 @@ Additional ports to be exposed for the mail client correct work:
 
 ### Running ONLYOFFICE Community Server using HTTPS
 
-    sudo docker run -i -t -d --privileged -p 80:80 -p 443:443 --cgroupns=host \
+    sudo docker run -i -t -d --privileged -p 80:80 -p 443:443 --cgroupns=host --stop-timeout 60 \
         -v /app/onlyoffice/CommunityServer/logs:/var/log/onlyoffice \
         -v /app/onlyoffice/CommunityServer/data:/var/www/onlyoffice/Data \
         -v /sys/fs/cgroup:/sys/fs/cgroup:rw onlyoffice/communityserver
@@ -408,7 +408,7 @@ docker run --net onlyoffice -i -t -d --restart=always --name onlyoffice-control-
 **STEP 7**: Install ONLYOFFICE Community Server
 
 ```bash
-sudo docker run --net onlyoffice -i -t -d --privileged --restart=always --name onlyoffice-community-server -p 80:80 -p 443:443 -p 5222:5222 --cgroupns=host \
+sudo docker run --net onlyoffice -i -t -d --privileged --restart=always --name onlyoffice-community-server -p 80:80 -p 443:443 -p 5222:5222 --cgroupns=host --stop-timeout 60 \
  -e MYSQL_SERVER_ROOT_PASSWORD=my-secret-pw \
  -e MYSQL_SERVER_DB_NAME=onlyoffice \
  -e MYSQL_SERVER_HOST=onlyoffice-mysql-server \
@@ -501,15 +501,20 @@ To upgrade to a newer release, please follow these easy steps:
 where
 	{{COMMUNITY_SERVER_ID}} stands for a container name or ID
 
-**STEP 2** Remove the current container
+**STEP 2** Stop and remove the current container
+
+	sudo docker kill -s SIGRTMIN+3 {{COMMUNITY_SERVER_ID}}
+	sudo timeout 60 docker wait {{COMMUNITY_SERVER_ID}}
 	sudo docker rm -f {{COMMUNITY_SERVER_ID}}
+
+The first command asks the services and the bundled MySQL to stop, the second one waits for that up to 60 seconds. The signal is set explicitly, because containers created from images older than 12.9.2 do not stop cleanly without it.
 
 **STEP 3** Remove the current image
 	sudo docker rmi -f $(sudo docker images | grep onlyoffice/communityserver | awk '{ print $3 }')
 
 **STEP 4** Run the new image with the same map paths
 
-	sudo docker run -i -t -d --privileged -p 80:80 --cgroupns=host \
+	sudo docker run -i -t -d --privileged -p 80:80 --cgroupns=host --stop-timeout 60 \
 	-e MYSQL_SERVER_ROOT_PASSWORD=my-secret-pw \
 	-e MYSQL_SERVER_DB_NAME=onlyoffice \
 	-e MYSQL_SERVER_HOST=onlyoffice-mysql-server \

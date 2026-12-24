@@ -50,6 +50,7 @@ services:
     stdin_open: true
     tty: true
     restart: always
+    stop_grace_period: 60s
     privileged: true
     cgroup: host
     volumes:
