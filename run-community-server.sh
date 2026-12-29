@@ -729,7 +729,8 @@ GRANT ALL PRIVILEGES ON *.* TO 'debian-sys-maint'@'localhost';
 EOF
 	set -x
 else
-	systemctl disable mysql.service
+	# Disabling is not enough: the services of the product want mysql.service
+	systemctl mask mysql.service
 fi
 
 mysql_check_connection;
@@ -1260,7 +1261,8 @@ systemctl enable god
 
 systemctl stop elasticsearch
 systemctl stop redis-server
-[ "${MYSQL_SERVER_EXTERNAL}" == "false" ] && service mysql stop
+# By signal: "service mysql stop" needs a matching debian-sys-maint password, which only a root login can reset
+[ "${MYSQL_SERVER_EXTERNAL}" == "false" ] && start-stop-daemon --stop --retry TERM/300 --exec /usr/sbin/mysqld
 systemctl stop nginx
 
 systemctl stop monoserveApiSystem.service
