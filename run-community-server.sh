@@ -729,7 +729,6 @@ GRANT ALL PRIVILEGES ON *.* TO 'debian-sys-maint'@'localhost';
 EOF
 	set -x
 else
-	mysqladmin shutdown
 	systemctl disable mysql.service
 fi
 
@@ -1261,7 +1260,7 @@ systemctl enable god
 
 systemctl stop elasticsearch
 systemctl stop redis-server
-mysqladmin shutdown
+[ "${MYSQL_SERVER_EXTERNAL}" == "false" ] && service mysql stop
 systemctl stop nginx
 
 systemctl stop monoserveApiSystem.service
