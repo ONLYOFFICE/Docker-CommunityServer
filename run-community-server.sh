@@ -1170,9 +1170,12 @@ if [ "${APP_MODE}" == "SERVICES" ]; then
         service nginx stop
         systemctl disable nginx.service
         systemctl disable monoserveApiSystem.service
+        # Radicale checks logins through ApiSystem on localhost, so both run only next to the portal
+        systemctl disable onlyofficeRadicale.service
 
         rm -f "${APP_GOD_DIR}"/monoserveApiSystem.god;
 	rm -f /lib/systemd/system/monoserveApiSystem.service
+	rm -f /lib/systemd/system/onlyofficeRadicale.service
 
 	for serverID in $(seq 1 ${APP_MONOSERVE_COUNT});
 	do
@@ -1194,6 +1197,7 @@ if [ "${APP_MODE}" == "SERVICES" ]; then
 
 else
         systemctl enable monoserveApiSystem.service
+        systemctl enable onlyofficeRadicale.service
 
 	for serverID in $(seq 1 ${APP_MONOSERVE_COUNT});
 	do
@@ -1285,7 +1289,6 @@ if [ "${APP_SERVICES_EXTERNAL}" == "true" ]; then
         rm -f "${APP_GOD_DIR}"/onlyoffice.god;
         rm -f "${APP_GOD_DIR}"/mail.god;
 
-        systemctl disable onlyofficeRadicale.service
         systemctl disable onlyofficeTelegram.service
         systemctl disable onlyofficeSocketIO.service
         systemctl disable onlyofficeThumb.service
@@ -1304,7 +1307,6 @@ if [ "${APP_SERVICES_EXTERNAL}" == "true" ]; then
         systemctl disable onlyofficeThumbnailBuilder.service
         systemctl disable onlyofficeFilesTrashCleaner.service
 
-	rm -f /lib/systemd/system/onlyofficeRadicale.service
 	rm -f /lib/systemd/system/onlyofficeTelegram.service
 	rm -f /lib/systemd/system/onlyofficeSocketIO.service
 	rm -f /lib/systemd/system/onlyofficeThumb.service
@@ -1325,7 +1327,6 @@ if [ "${APP_SERVICES_EXTERNAL}" == "true" ]; then
 
 	sed '/onlyoffice/d' -i ${APP_CRON_PATH}
 else
-        systemctl enable onlyofficeRadicale.service
         systemctl enable onlyofficeTelegram.service
         systemctl enable onlyofficeSocketIO.service
         systemctl enable onlyofficeThumb.service
