@@ -167,7 +167,6 @@ APP_SERVICES_EXTERNAL=false
 DOCUMENT_SERVER_ENABLED=false
 
 DOCUMENT_SERVER_JWT_ENABLED=${DOCUMENT_SERVER_JWT_ENABLED:-false};
-DOCUMENT_SERVER_JWT_SECRET=${DOCUMENT_SERVER_JWT_SECRET:-""};
 DOCUMENT_SERVER_JWT_HEADER=${DOCUMENT_SERVER_JWT_HEADER:-""};
 DOCUMENT_SERVER_HOST=${DOCUMENT_SERVER_HOST:-""};
 DOCUMENT_SERVER_PROTOCOL=${DOCUMENT_SERVER_PROTOCOL:-"http"};
@@ -204,6 +203,16 @@ user=$4
 password="${password_escaped}"
 EOF
 }
+
+# Filters for a password on its way into a config, in this order: given_value, connection_value, xml_value or json_value, sed_value
+# A backslash in the given password is an escape as before (\\ is one backslash), and so is an entity escaped by hand (\&amp;)
+given_value() { sed -E 's/\\\\/\x01/g; s/\\&(amp|#0*38|#x26);/\&/g; s/\\&(lt|#0*60|#x3[Cc]);/</g; s/\\&(gt|#0*62|#x3[Ee]);/>/g; s/\\&(quot|#0*34|#x22);/"/g; s/\\&(apos|#0*39|#x27);/\x27/g; s/\\(.)/\1/g; s/\x01/\\/g'; }
+connection_value() { sed "/;\|^['\" =]\|['\" ]\$/{s/'/''/g; s/.*/'&'/}"; }
+xml_value() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/"/\&quot;/g'; }
+json_value() { sed 's/[\\"]/\\&/g'; }
+sed_value() { sed 's/[\\&/!]/\\&/g'; }
+
+DOCUMENT_SERVER_JWT_SECRET=$(given_value <<< "${DOCUMENT_SERVER_JWT_SECRET}")
 
 MYSQL_CLIENT_CONFIG="/etc/mysql/conf.d/client.cnf"
 MYSQL_ROOT_CONFIG="/etc/mysql/conf.d/root.cnf"
@@ -562,7 +571,6 @@ fi
 
 REDIS_SERVER_HOST=${REDIS_SERVER_PORT_3306_TCP_ADDR:-${REDIS_SERVER_HOST}};
 REDIS_SERVER_CACHEPORT=${REDIS_SERVER_PORT_3306_TCP_PORT:-${REDIS_SERVER_CACHEPORT:-"6379"}};
-REDIS_SERVER_PASSWORD=${REDIS_SERVER_PASSWORD:-""};
 REDIS_SERVER_SSL=${REDIS_SERVER_SSL:-"false"};
 REDIS_SERVER_DATABASE=${REDIS_SERVER_DATABASE:-"0"};
 REDIS_SERVER_CONNECT_TIMEOUT=${REDIS_SERVER_CONNECT_TIMEOUT:-"5000"};
@@ -570,20 +578,25 @@ REDIS_SERVER_EXTERNAL=false;
 REDIS_SERVER_SYNC_TIMEOUT=${REDIS_SERVER_SYNC_TIMEOUT:-"60000"}
 
 if [ ${REDIS_SERVER_HOST} ]; then
+        set +x
+        REDIS_SERVER_PASSWORD=$(given_value <<< "${REDIS_SERVER_PASSWORD}")
+        REDIS_PASSWORD_XML=$(xml_value <<< "${REDIS_SERVER_PASSWORD}" | sed_value)
         sed 's/<add\s*host=".*"\s*cachePort="[0-9]*"\s*\/>/<add host="'${REDIS_SERVER_HOST}'" cachePort="'${REDIS_SERVER_CACHEPORT}'" \/>/' -i ${APP_ROOT_DIR}/Web.config
-        sed -E 's/<redisCacheClient\s*ssl="(false|true)"\s*connectTimeout="[0-9]*"\s*syncTimeout="[0-9]*"\s*database="[0-9]*"\s*password=".*">/<redisCacheClient ssl="'${REDIS_SERVER_SSL}'" connectTimeout="'${REDIS_SERVER_CONNECT_TIMEOUT}'" syncTimeout="'${REDIS_SERVER_SYNC_TIMEOUT}'" database="'${REDIS_SERVER_DATABASE}'" password="'${REDIS_SERVER_PASSWORD}'">/' -i ${APP_ROOT_DIR}/Web.config
+        sed -E 's/<redisCacheClient\s*ssl="(false|true)"\s*connectTimeout="[0-9]*"\s*syncTimeout="[0-9]*"\s*database="[0-9]*"\s*password=".*">/<redisCacheClient ssl="'${REDIS_SERVER_SSL}'" connectTimeout="'${REDIS_SERVER_CONNECT_TIMEOUT}'" syncTimeout="'${REDIS_SERVER_SYNC_TIMEOUT}'" database="'${REDIS_SERVER_DATABASE}'" password="'"${REDIS_PASSWORD_XML}"'">/' -i ${APP_ROOT_DIR}/Web.config
 
         sed 's/<add\s*host=".*"\s*cachePort="[0-9]*"\s*\/>/<add host="'${REDIS_SERVER_HOST}'" cachePort="'${REDIS_SERVER_CACHEPORT}'" \/>/' -i ${APP_SERVICES_DIR}/TeamLabSvc/TeamLabSvc.exe.config
-        sed -E 's/<redisCacheClient\s*ssl="(false|true)"\s*connectTimeout="[0-9]*"\s*syncTimeout="[0-9]*"\s*database="[0-9]*"\s*password=".*">/<redisCacheClient ssl="'${REDIS_SERVER_SSL}'" connectTimeout="'${REDIS_SERVER_CONNECT_TIMEOUT}'" syncTimeout="'${REDIS_SERVER_SYNC_TIMEOUT}'"  database="'${REDIS_SERVER_DATABASE}'" password="'${REDIS_SERVER_PASSWORD}'">/' -i ${APP_SERVICES_DIR}/TeamLabSvc/TeamLabSvc.exe.config
+        sed -E 's/<redisCacheClient\s*ssl="(false|true)"\s*connectTimeout="[0-9]*"\s*syncTimeout="[0-9]*"\s*database="[0-9]*"\s*password=".*">/<redisCacheClient ssl="'${REDIS_SERVER_SSL}'" connectTimeout="'${REDIS_SERVER_CONNECT_TIMEOUT}'" syncTimeout="'${REDIS_SERVER_SYNC_TIMEOUT}'"  database="'${REDIS_SERVER_DATABASE}'" password="'"${REDIS_PASSWORD_XML}"'">/' -i ${APP_SERVICES_DIR}/TeamLabSvc/TeamLabSvc.exe.config
 
         sed -e "s/\"Host\": \"[^\"]*\"/\"Host\": \"${REDIS_SERVER_HOST}\"/" -e "s/\"Port\": \"[^\"]*\"/\"Port\": \"${REDIS_SERVER_CACHEPORT}\"/" -e "s/\"Ssl\": [^,]*,/\"Ssl\": ${REDIS_SERVER_SSL},/" -e "s/\"Database\": [^,]*,/\"Database\": ${REDIS_SERVER_DATABASE},/" -e "s/\"ConnectTimeout\": [^,]*,/\"ConnectTimeout\": ${REDIS_SERVER_CONNECT_TIMEOUT},/" -e "s/\"SyncTimeout\": [^,]*,/\"SyncTimeout\": ${REDIS_SERVER_SYNC_TIMEOUT},/" -i ${APP_CONFIG_DIR}/mail.json
         
-        [ -n "$REDIS_SERVER_PASSWORD" ] && sed "/\"Port\": \"${REDIS_SERVER_CACHEPORT}\"/a \          \"Password\": \"${REDIS_SERVER_PASSWORD}\"," -i  "${APP_CONFIG_DIR}/mail.json"
+        [ -n "$REDIS_SERVER_PASSWORD" ] && jq --arg pass "${REDIS_SERVER_PASSWORD}" '.mail.ImapSync.Redis.Password = $pass' ${APP_CONFIG_DIR}/mail.json > ${APP_CONFIG_DIR}/mail.json.tmp && cat ${APP_CONFIG_DIR}/mail.json.tmp > ${APP_CONFIG_DIR}/mail.json
+        rm -f ${APP_CONFIG_DIR}/mail.json.tmp
 
         APP_SERVICES_SOCKET_IO_PATH=${APP_SERVICES_DIR}/ASC.Socket.IO/config/config.UNIX.SERVER.json
 
-        jq '.redis |= . + {"host":"'"$REDIS_SERVER_HOST"'","port":'"$REDIS_SERVER_CACHEPORT"',"db":"'"$REDIS_SERVER_DATABASE"'","pass":"'"$REDIS_SERVER_PASSWORD"'"}' ${APP_SERVICES_SOCKET_IO_PATH} > ${APP_SERVICES_SOCKET_IO_PATH}.tmp && mv ${APP_SERVICES_SOCKET_IO_PATH}.tmp ${APP_SERVICES_SOCKET_IO_PATH}
+        jq --arg pass "${REDIS_SERVER_PASSWORD}" '.redis |= . + {"host":"'"$REDIS_SERVER_HOST"'","port":'"$REDIS_SERVER_CACHEPORT"',"db":"'"$REDIS_SERVER_DATABASE"'","pass":$pass}' ${APP_SERVICES_SOCKET_IO_PATH} > ${APP_SERVICES_SOCKET_IO_PATH}.tmp && mv ${APP_SERVICES_SOCKET_IO_PATH}.tmp ${APP_SERVICES_SOCKET_IO_PATH}
 
+        set -x
         REDIS_SERVER_EXTERNAL=true;
 fi
 
@@ -663,7 +676,7 @@ mysql_check_connection() {
 
 change_connections(){
 	set +x
-	sed '/'${1}'/s/\(connectionString\s*=\s*\"\)[^\"]*\"/\1Server='${MYSQL_SERVER_HOST}';Port='${MYSQL_SERVER_PORT}';Database='${MYSQL_SERVER_DB_NAME}';User ID='${MYSQL_SERVER_USER}';Password='${MYSQL_SERVER_PASS}';Pooling=true;Character Set=utf8;AutoEnlist=false;SSL Mode=none;AllowPublicKeyRetrieval=true;Connection Timeout=30;Maximum Pool Size=300;\"/' -i ${2}
+	sed '/'${1}'/s/\(connectionString\s*=\s*\"\)[^"]*\"/\1Server='${MYSQL_SERVER_HOST}';Port='${MYSQL_SERVER_PORT}';Database='${MYSQL_SERVER_DB_NAME}';User ID='${MYSQL_SERVER_USER}';Password='"${MYSQL_CONNECTION_PASS_XML}"';Pooling=true;Character Set=utf8;AutoEnlist=false;SSL Mode=none;AllowPublicKeyRetrieval=true;Connection Timeout=30;Maximum Pool Size=300;\"/' -i ${2}
 	set -x
 }
 
@@ -752,6 +765,12 @@ if [ ${DB_CHARACTER_SET_NAME} != "utf8" ]; then
 fi
 
 # change mysql config files
+set +x
+MYSQL_CONNECTION_PASS=$(given_value <<< "${MYSQL_SERVER_PASS}" | connection_value)
+MYSQL_CONNECTION_PASS_XML=$(xml_value <<< "${MYSQL_CONNECTION_PASS}" | sed_value)
+MYSQL_CONNECTION_PASS_JSON=$(json_value <<< "${MYSQL_CONNECTION_PASS}" | sed_value)
+MYSQL_PASS_JSON=$(given_value <<< "${MYSQL_SERVER_PASS}" | json_value | sed_value)
+set -x
 change_connections "default" "${APP_ROOT_DIR}/web.connections.config";
 change_connections "teamlabsite" "${APP_ROOT_DIR}/web.connections.config";
 change_connections "default" "${APP_SERVICES_DIR}/TeamLabSvc/TeamLabSvc.exe.config";
@@ -760,14 +779,15 @@ change_connections "default" "${APP_APISYSTEM_DIR}/Web.config";
 
 set +x
 
-find "${APP_SERVICES_DIR}/ASC.UrlShortener/config" -type f -name "*.json" -exec sed -i \
+# xargs, because find -exec replaces {} in the password too
+find "${APP_SERVICES_DIR}/ASC.UrlShortener/config" -type f -name "*.json" -print0 | xargs -0 -r -n 1 sed -i \
 -e "s!\(\"host\":\).*,!\1 \"${MYSQL_SERVER_HOST}\",!" \
 -e "/\"sql\": {/,/}/ s!\(\"port\":\).*,!\1 ${MYSQL_SERVER_PORT},!" \
 -e "s!\(\"user\":\).*,!\1 \"${MYSQL_SERVER_USER}\",!" \
--e "s!\(\"password\":\).*,!\1 \"${MYSQL_SERVER_PASS//!/\\!}\",!" \
--e "s!\(\"database\":\).*!\1 \"${MYSQL_SERVER_DB_NAME}\"!" {} \;
+-e "s!\(\"password\":\).*,!\1 \"${MYSQL_PASS_JSON}\",!" \
+-e "s!\(\"database\":\).*!\1 \"${MYSQL_SERVER_DB_NAME}\"!"
 
-sed -i "s/Server=.*/Server=${MYSQL_SERVER_HOST};Port=${MYSQL_SERVER_PORT};Database=${MYSQL_SERVER_DB_NAME};User ID=${MYSQL_SERVER_USER};Password=${MYSQL_SERVER_PASS};Pooling=true;Character Set=utf8;AutoEnlist=false;SSL Mode=none;AllowPublicKeyRetrieval=true;Connection Timeout=30;Maximum Pool Size=300;\",/g" ${APP_CONFIG_DIR}/appsettings.production.json
+sed -i "s/Server=.*/Server=${MYSQL_SERVER_HOST};Port=${MYSQL_SERVER_PORT};Database=${MYSQL_SERVER_DB_NAME};User ID=${MYSQL_SERVER_USER};Password=${MYSQL_CONNECTION_PASS_JSON};Pooling=true;Character Set=utf8;AutoEnlist=false;SSL Mode=none;AllowPublicKeyRetrieval=true;Connection Timeout=30;Maximum Pool Size=300;\",/g" ${APP_CONFIG_DIR}/appsettings.production.json
 
 set -x
 
@@ -855,10 +875,13 @@ if [ ${APP_SERVICES_INTERNAL_HOST} ]; then
 fi
 
 if [ "${DOCUMENT_SERVER_JWT_ENABLED}" == "true" ]; then
-	sed '/files\.docservice\.secret/s!\(value\s*=\s*\"\)[^\"]*\"!\1'${DOCUMENT_SERVER_JWT_SECRET}'\"!' -i ${APP_ROOT_DIR}/web.appsettings.config
-	sed '/files\.docservice\.secret.header/s!\(value\s*=\s*\"\)[^\"]*\"!\1'${DOCUMENT_SERVER_JWT_HEADER}'\"!' -i ${APP_ROOT_DIR}/web.appsettings.config
-	sed '/files\.docservice\.secret/s!\(value\s*=\s*\"\)[^\"]*\"!\1'${DOCUMENT_SERVER_JWT_SECRET}'\"!' -i ${APP_SERVICES_DIR}/TeamLabSvc/TeamLabSvc.exe.config
-	sed '/files\.docservice\.secret.header/s!\(value\s*=\s*\"\)[^\"]*\"!\1'${DOCUMENT_SERVER_JWT_HEADER}'\"!' -i ${APP_SERVICES_DIR}/TeamLabSvc/TeamLabSvc.exe.config
+	set +x
+	DOCUMENT_SERVER_JWT_SECRET_XML=$(xml_value <<< "${DOCUMENT_SERVER_JWT_SECRET}" | sed_value)
+	sed '/files\.docservice\.secret/s!\(value\s*=\s*\"\)[^"]*\"!\1'"${DOCUMENT_SERVER_JWT_SECRET_XML}"'\"!' -i ${APP_ROOT_DIR}/web.appsettings.config
+	sed '/files\.docservice\.secret.header/s!\(value\s*=\s*\"\)[^"]*\"!\1'${DOCUMENT_SERVER_JWT_HEADER}'\"!' -i ${APP_ROOT_DIR}/web.appsettings.config
+	sed '/files\.docservice\.secret/s!\(value\s*=\s*\"\)[^"]*\"!\1'"${DOCUMENT_SERVER_JWT_SECRET_XML}"'\"!' -i ${APP_SERVICES_DIR}/TeamLabSvc/TeamLabSvc.exe.config
+	sed '/files\.docservice\.secret.header/s!\(value\s*=\s*\"\)[^"]*\"!\1'${DOCUMENT_SERVER_JWT_HEADER}'\"!' -i ${APP_SERVICES_DIR}/TeamLabSvc/TeamLabSvc.exe.config
+	set -x
 fi
 
 if [ "${DOCUMENT_SERVER_ENABLED}" == "true" ]; then
@@ -1009,8 +1032,12 @@ END
     fi
 
     mysql_scalar_exec "DELETE FROM mail_server_server;"
+    set +x
+    # JSON inside a single-quoted SQL literal
+    MAIL_SERVER_DB_PASS_SQL=$(given_value <<< "${MAIL_SERVER_DB_PASS}" | connection_value | json_value | sed "s/[\\\\']/\\\\&/g")
     mysql_scalar_exec "INSERT INTO mail_server_server (mx_record, connection_string, server_type, smtp_settings_id, imap_settings_id) \
-                       VALUES ('${MAIL_SERVER_HOSTNAME}', '{\"DbConnection\" : \"Server=${MAIL_SERVER_DB_HOST};Database=${MAIL_SERVER_DB_NAME};User ID=${MAIL_SERVER_DB_USER};Password=${MAIL_SERVER_DB_PASS};Pooling=True;Character Set=utf8;AutoEnlist=false;SSL Mode=None;Connection Timeout=30;Maximum Pool Size=300;\", \"Api\":{\"Protocol\":\"http\", \"Server\":\"${MAIL_SERVER_API_HOST_ADDRESS}\", \"Port\":\"${MAIL_SERVER_API_PORT}\", \"Version\":\"v1\",\"Token\":\"${MYSQL_MAIL_SERVER_ACCESS_TOKEN}\"}}', 2, '${id2}', '${id1}');"
+                       VALUES ('${MAIL_SERVER_HOSTNAME}', '{\"DbConnection\" : \"Server=${MAIL_SERVER_DB_HOST};Database=${MAIL_SERVER_DB_NAME};User ID=${MAIL_SERVER_DB_USER};Password=${MAIL_SERVER_DB_PASS_SQL};Pooling=True;Character Set=utf8;AutoEnlist=false;SSL Mode=None;Connection Timeout=30;Maximum Pool Size=300;\", \"Api\":{\"Protocol\":\"http\", \"Server\":\"${MAIL_SERVER_API_HOST_ADDRESS}\", \"Port\":\"${MAIL_SERVER_API_PORT}\", \"Version\":\"v1\",\"Token\":\"${MYSQL_MAIL_SERVER_ACCESS_TOKEN}\"}}', 2, '${id2}', '${id1}');"
+    set -x
 fi
 
 if [ "${CONTROL_PANEL_ENABLED}" == "true" ]; then

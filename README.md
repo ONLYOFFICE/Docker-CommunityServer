@@ -335,7 +335,7 @@ Below is the complete list of parameters that can be set using environment varia
 - **MYSQL_SERVER_PORT**: The port number.
 - **MYSQL_SERVER_DB_NAME**: The name of a MySQL database to be created on image startup.
 - **MYSQL_SERVER_USER**: The new user name with superuser permissions for the MySQL account.
-- **MYSQL_SERVER_PASS**: The password set for the MySQL account. 
+- **MYSQL_SERVER_PASS**: The password set for the MySQL account. A backslash in this, in the other passwords and in the JWT secret must be written twice (`\\`).
 
 ## Installing ONLYOFFICE Workspace
 
