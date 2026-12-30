@@ -1048,11 +1048,18 @@ fi
 
 # In every mode: the services in a separate container must have the key of the portal
 { set +x; } 2>/dev/null
-sed "s^\(machine_key\)\s*=.*^\1 = ${APP_CORE_MACHINEKEY//^/\\^}^g" -i ${APP_SERVICES_DIR}/TeamLabSvc/radicale.config
+# Escape & < " in the key for XML and JSON; a backslash is left to sed as before, because the password hashes depend on the result
+MACHINEKEY_SED=$(sed 's/\\*\([&<"]\)/\1/g; s/&/\\&/g' <<< "${APP_CORE_MACHINEKEY}")
+# \001 keeps an entity escaped by hand (\&amp;): it worked before and must keep its value
+MACHINEKEY_XML=$(sed -E 's/\\+&(amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);/\o001\1;/g; s/\\*([&<"])/\1/g; s/&/\\\&amp;/g; s/</\\\&lt;/g; s/"/\\\&quot;/g; s/\o001/\\\&/g' <<< "${APP_CORE_MACHINEKEY}")
+MACHINEKEY_JSON=$(sed 's/"/\\\\"/g' <<< "${MACHINEKEY_SED}")
+
+sed "s^\(machine_key\)\s*=.*^\1 = ${MACHINEKEY_SED//^/\\^}^g" -i ${APP_SERVICES_DIR}/TeamLabSvc/radicale.config
 
 binDirs=("$APP_APISYSTEM_DIR" "$APP_SERVICES_DIR" "$APP_ROOT_DIR" "$APP_CONFIG_DIR")
-find "${binDirs[@]}" -type f -name "*.[cC]onfig" -exec sed -i "/core.\machinekey/s_\(value\s*=\s*\"\)[^\"]*\"_\1${APP_CORE_MACHINEKEY//_/\\_}\"_" {} \;
-find "${binDirs[@]}" -type f -name "*.json" -exec sed -i "s_\(\"core.machinekey\":\|\"machinekey\":\).*,_\1 \"${APP_CORE_MACHINEKEY//_/\\_}\",_" {} \;
+# xargs, because find -exec replaces {} in the key too
+find "${binDirs[@]}" -type f -name "*.[cC]onfig" -print0 | xargs -0 -r -n 1 sed -i "/core.\machinekey/s_\(value\s*=\s*\"\)[^\"]*\"_\1${MACHINEKEY_XML//_/\\_}\"_"
+find "${binDirs[@]}" -type f -name "*.json" -print0 | xargs -0 -r -n 1 sed -i "s_\(\"core.machinekey\":\|\"machinekey\":\).*,_\1 \"${MACHINEKEY_JSON//_/\\_}\",_"
 set -x
 
 if [ "${APP_MODE}" == "SERVER" ]; then
