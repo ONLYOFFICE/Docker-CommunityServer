@@ -60,6 +60,8 @@ services:
       - "9866"
       - "9871"
       - "9882"
+      - "9883"
+      - "9884"
       - "9888"
     stdin_open: true
     tty: true

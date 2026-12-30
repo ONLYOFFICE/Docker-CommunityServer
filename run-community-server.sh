@@ -406,6 +406,8 @@ if [ ${APP_SERVICES_INTERNAL_HOST} ]; then
 	sed '/endpoint/s/http:\/\/localhost:9866\/teamlabSearcher/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9866\/teamlabSearcher/' -i ${APP_ROOT_DIR}/Web.config
 	sed '/endpoint/s/http:\/\/localhost:9871\/teamlabNotify/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9871\/teamlabNotify/' -i ${APP_ROOT_DIR}/Web.config
 	sed '/endpoint/s/http:\/\/localhost:9882\/teamlabBackup/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9882\/teamlabBackup/' -i ${APP_ROOT_DIR}/Web.config
+	sed '/endpoint/s/http:\/\/localhost:9883\/teamlabStorageMigrate/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9883\/teamlabStorageMigrate/' -i ${APP_ROOT_DIR}/Web.config
+	sed '/endpoint/s/http:\/\/localhost:9884\/teamlabStorageEncryption/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9884\/teamlabStorageEncryption/' -i ${APP_ROOT_DIR}/Web.config
 
         sed '/BoshPath/s!\(value\s*=\s*\"\)[^\"]*\"!\1http:\/\/'${APP_SERVICES_INTERNAL_HOST}':5280\/http-poll\/\"!' -i  ${APP_ROOT_DIR}/web.appsettings.config
 
@@ -1046,6 +1048,15 @@ if [ -f "${APP_DIR}/Tools/web-machinekey.sh" ]; then
 	fi
 fi
 
+# In every mode: the services in a separate container must have the key of the portal
+{ set +x; } 2>/dev/null
+sed "s^\(machine_key\)\s*=.*^\1 = ${APP_CORE_MACHINEKEY//^/\\^}^g" -i ${APP_SERVICES_DIR}/TeamLabSvc/radicale.config
+
+binDirs=("$APP_APISYSTEM_DIR" "$APP_SERVICES_DIR" "$APP_ROOT_DIR" "$APP_CONFIG_DIR")
+find "${binDirs[@]}" -type f -name "*.[cC]onfig" -exec sed -i "/core.\machinekey/s_\(value\s*=\s*\"\)[^\"]*\"_\1${APP_CORE_MACHINEKEY//_/\\_}\"_" {} \;
+find "${binDirs[@]}" -type f -name "*.json" -exec sed -i "s_\(\"core.machinekey\":\|\"machinekey\":\).*,_\1 \"${APP_CORE_MACHINEKEY//_/\\_}\",_" {} \;
+set -x
+
 if [ "${APP_MODE}" == "SERVER" ]; then
 
 
@@ -1054,16 +1065,6 @@ do
 	 if [ $serverID == 1 ]; then
                 sed '/web.warmup.count/s/value=\"\S*\"/value=\"'${APP_MONOSERVE_COUNT}'\"/g' -i  ${APP_ROOT_DIR}/web.appsettings.config
                 sed '/web.warmup.domain/s/value=\"\S*\"/value=\"localhost\/warmup\"/g' -i  ${APP_ROOT_DIR}/web.appsettings.config
-
-				{ set +x; } 2>/dev/null
-				sed "s^\(machine_key\)\s*=.*^\1 = ${APP_CORE_MACHINEKEY//^/\\^}^g" -i ${APP_SERVICES_DIR}/TeamLabSvc/radicale.config
-
-                binDirs=("$APP_APISYSTEM_DIR" "$APP_SERVICES_DIR" "$APP_ROOT_DIR" "$APP_CONFIG_DIR")
-                for i in "${!binDirs[@]}"; do
-                    find "${binDirs[$i]}" -type f -name "*.[cC]onfig" -exec sed -i "/core.\machinekey/s_\(value\s*=\s*\"\)[^\"]*\"_\1${APP_CORE_MACHINEKEY//_/\\_}\"_" {} \;
-                    find "${binDirs[$i]}" -type f -name "*.json" -exec sed -i "s_\(\"core.machinekey\":\|\"machinekey\":\).*,_\1 \"${APP_CORE_MACHINEKEY//_/\\_}\",_" {} \;
-                done
-                set -x
 
                 continue;
         fi
@@ -1316,8 +1317,8 @@ if [ "${APP_SERVICES_EXTERNAL}" == "true" ]; then
 	rm -f /lib/systemd/system/onlyofficeMailImap.service
 	rm -f /lib/systemd/system/onlyofficeNotify.service
 	rm -f /lib/systemd/system/onlyofficeBackup.service
-	rm -f /lib/systemd/system/onlyofficeStorageMigrate.sevice
-	rm -f /lib/systemd/system/onlyofficeStorageEncryption.sevice
+	rm -f /lib/systemd/system/onlyofficeStorageMigrate.service
+	rm -f /lib/systemd/system/onlyofficeStorageEncryption.service
 	rm -f /lib/systemd/system/onlyofficeUrlShortener.service
 	rm -f /lib/systemd/system/onlyofficeThumbnailBuilder.service
 	rm -f /lib/systemd/system/onlyofficeFilesTrashCleaner.service
