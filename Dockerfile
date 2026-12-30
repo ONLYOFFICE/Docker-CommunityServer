@@ -125,7 +125,7 @@ RUN chmod -R 755 /app/*.sh
 
 VOLUME ["/sys/fs/cgroup","/var/log/${PACKAGE_SYSNAME}", "/var/www/${PACKAGE_SYSNAME}/Data", "/var/lib/mysql", "/etc/letsencrypt"]
 
-EXPOSE 80 443 5222 3306 9865 9888 9866 9871 9882 9883 9884 5280
+EXPOSE 80 443 5222 3306 9865 9888 9866 9871 9882 9883 9884 9899 9999 5280
 
 # systemd does not stop on SIGTERM: Docker would kill the services and the bundled MySQL after the timeout
 STOPSIGNAL SIGRTMIN+3

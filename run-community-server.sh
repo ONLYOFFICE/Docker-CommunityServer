@@ -410,6 +410,7 @@ if [ ${APP_SERVICES_INTERNAL_HOST} ]; then
 	sed '/endpoint/s/http:\/\/localhost:9884\/teamlabStorageEncryption/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9884\/teamlabStorageEncryption/' -i ${APP_ROOT_DIR}/Web.config
 
         sed '/BoshPath/s!\(value\s*=\s*\"\)[^\"]*\"!\1http:\/\/'${APP_SERVICES_INTERNAL_HOST}':5280\/http-poll\/\"!' -i  ${APP_ROOT_DIR}/web.appsettings.config
+	sed '/web\.hub\.internal\|web\.url-shortener\.internal/s!localhost!'${APP_SERVICES_INTERNAL_HOST}'!' -i ${APP_ROOT_DIR}/web.appsettings.config
 
 	sed '/<endpoint/s!\"netTcpBinding\"!\"basicHttpBinding\"!' -i ${APP_ROOT_DIR}/Web.config;
 
@@ -853,7 +854,8 @@ else
 fi
 
 if [ ${APP_SERVICES_INTERNAL_HOST} ]; then
-	sed "s/localhost/${APP_SERVICES_INTERNAL_HOST}/" -i ${NGINX_CONF_DIR}/includes/onlyoffice-communityserver-services.conf
+	# Only Talk, Socket.IO and the URL shortener: Radicale, WebDav and SsoAuth are called on localhost
+	sed "/:\(5280\|9899\|9999\)/s/localhost/${APP_SERVICES_INTERNAL_HOST}/" -i ${NGINX_ROOT_DIR}/includes/onlyoffice-communityserver-services.conf
 fi
 
 if [ "${DOCUMENT_SERVER_JWT_ENABLED}" == "true" ]; then

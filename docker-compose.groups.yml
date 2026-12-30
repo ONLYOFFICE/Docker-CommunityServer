@@ -49,6 +49,8 @@ services:
       - "9883"
       - "9884"
       - "9888"
+      - "9899"
+      - "9999"
     stdin_open: true
     tty: true
     restart: always
