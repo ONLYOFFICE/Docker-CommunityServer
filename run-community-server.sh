@@ -1166,11 +1166,12 @@ else
 fi
 
 if [ "${APP_MODE}" == "SERVICES" ]; then
+        service nginx stop
         systemctl disable nginx.service
         systemctl disable monoserveApiSystem.service
 
         rm -f "${APP_GOD_DIR}"/monoserveApiSystem.god;
-	rm -f /lib/systemd/system.d/monoserveApiSystem.service
+	rm -f /lib/systemd/system/monoserveApiSystem.service
 
 	for serverID in $(seq 1 ${APP_MONOSERVE_COUNT});
 	do
@@ -1266,7 +1267,6 @@ systemctl stop redis-server
 systemctl stop nginx
 
 systemctl stop monoserveApiSystem.service
-systemctl enable monoserveApiSystem.service
 
 for serverID in $(seq 1 ${APP_MONOSERVE_COUNT});
 do
@@ -1278,7 +1278,6 @@ do
 
 
         systemctl stop monoserve$index.service
-        systemctl enable monoserve$index.service
 done
 
 if [ "${APP_SERVICES_EXTERNAL}" == "true" ]; then
