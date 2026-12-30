@@ -402,15 +402,11 @@ fi
 if [ ${APP_SERVICES_INTERNAL_HOST} ]; then
 	APP_SERVICES_EXTERNAL=true;
 
-	sed '/endpoint/s/http:\/\/localhost:9865\/teamlabJabber/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9865\/teamlabJabber/' -i ${APP_ROOT_DIR}/Web.config
-	sed '/endpoint/s/http:\/\/localhost:9866\/teamlabSearcher/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9866\/teamlabSearcher/' -i ${APP_ROOT_DIR}/Web.config
-	sed '/endpoint/s/http:\/\/localhost:9871\/teamlabNotify/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9871\/teamlabNotify/' -i ${APP_ROOT_DIR}/Web.config
-	sed '/endpoint/s/http:\/\/localhost:9882\/teamlabBackup/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9882\/teamlabBackup/' -i ${APP_ROOT_DIR}/Web.config
-	sed '/endpoint/s/http:\/\/localhost:9883\/teamlabStorageMigrate/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9883\/teamlabStorageMigrate/' -i ${APP_ROOT_DIR}/Web.config
-	sed '/endpoint/s/http:\/\/localhost:9884\/teamlabStorageEncryption/http:\/\/'${APP_SERVICES_INTERNAL_HOST}':9884\/teamlabStorageEncryption/' -i ${APP_ROOT_DIR}/Web.config
+	# Every endpoint in Web.config belongs to a service that runs only in the services container
+	sed "/<endpoint/s/localhost/${APP_SERVICES_INTERNAL_HOST}/" -i ${APP_ROOT_DIR}/Web.config
 
         sed '/BoshPath/s!\(value\s*=\s*\"\)[^\"]*\"!\1http:\/\/'${APP_SERVICES_INTERNAL_HOST}':5280\/http-poll\/\"!' -i  ${APP_ROOT_DIR}/web.appsettings.config
-	sed '/web\.hub\.internal\|web\.url-shortener\.internal/s!localhost!'${APP_SERVICES_INTERNAL_HOST}'!' -i ${APP_ROOT_DIR}/web.appsettings.config
+	sed '/web\.hub\.internal\|web\.url-shortener\.internal\|bookmarking\.thumbnail-url/s!localhost!'${APP_SERVICES_INTERNAL_HOST}'!' -i ${APP_ROOT_DIR}/web.appsettings.config
 
 	sed '/<endpoint/s!\"netTcpBinding\"!\"basicHttpBinding\"!' -i ${APP_ROOT_DIR}/Web.config;
 
@@ -1288,8 +1284,8 @@ do
 done
 
 if [ "${APP_SERVICES_EXTERNAL}" == "true" ]; then
-        rm -f "${APP_GOD_DIR}"/onlyoffice.god;
-        rm -f "${APP_GOD_DIR}"/mail.god;
+        rm -f "${APP_GOD_DIR}"/services.god;
+        rm -f "${APP_GOD_DIR}"/jabber.god;
 
         systemctl disable onlyofficeTelegram.service
         systemctl disable onlyofficeSocketIO.service
